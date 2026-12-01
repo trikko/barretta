@@ -105,6 +105,14 @@ function byMonitorThenSequence(a, b) {
 }
 
 // Una finestra ancora gestita (non chiusa nel frattempo).
+// Lo schermo di una barra. Quando uno schermo sparisce, GNOME fa ridisporre
+// il pannello prima di avvisare del cambio di schermi: per un momento la barra
+// punta a uno schermo che non c'è più, e viene ricostruita subito dopo.
+function barMonitor(index) {
+    return Main.layoutManager.monitors[index] ?? Main.layoutManager.primaryMonitor ??
+        {x: 0, y: 0, width: 0, height: 0};
+}
+
 function alive(window) {
     return !!window && !!window.get_compositor_private() && window.get_workspace() !== null;
 }
@@ -934,7 +942,7 @@ class Preview {
         const [ix, iy] = item.actor.get_transformed_position();
         const [iw, ih] = item.actor.get_transformed_size();
         const [, , natW, natH] = this.actor.get_preferred_size();
-        const monitor = Main.layoutManager.monitors[item.bar.monitorIndex];
+        const monitor = barMonitor(item.bar.monitorIndex);
         const side = this._owner.side;
 
         let x, y;
@@ -2124,7 +2132,7 @@ class Bar {
     }
 
     get geometry() {
-        const monitor = Main.layoutManager.monitors[this.monitorIndex];
+        const monitor = barMonitor(this.monitorIndex);
         const top = this.monitorIndex === Main.layoutManager.primaryIndex
             ? Main.layoutManager.panelBox.height : 0;
         if (this.horizontal) {
@@ -2608,7 +2616,7 @@ class SearchPopup {
         const bar = ext.bars.find(b => b.monitorIndex === current) ?? ext.bars[0];
         if (!bar)
             return;
-        const monitor = Main.layoutManager.monitors[bar.monitorIndex];
+        const monitor = barMonitor(bar.monitorIndex);
         const g = bar.geometry;
 
         // Sfondo trasparente su tutto lo schermo: un clic fuori dal riquadro chiude.
@@ -2768,7 +2776,7 @@ class SearchPopup {
     // Accanto alla lente, in fondo alla barra: il riquadro cresce verso l'alto,
     // così il campo di ricerca resta vicino a dove si è cliccato.
     _place() {
-        const monitor = Main.layoutManager.monitors[this._bar.monitorIndex];
+        const monitor = barMonitor(this._bar.monitorIndex);
         const g = this._bar.geometry;
         const [, natH] = this._panel.get_preferred_height(SEARCH_WIDTH);
         if (this._ext.side === 'bottom') {
