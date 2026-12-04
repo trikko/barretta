@@ -9,5 +9,6 @@
   ],
   "settings-schema": "org.gnome.shell.extensions.barretta",
   "version": 1,
+  "version-name": "1.0.0",
   "gettext-domain": "barretta"
 }
