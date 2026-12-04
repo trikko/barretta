@@ -970,6 +970,7 @@ class Preview {
             window.disconnectObject(this);
         this._closing.clear();
         this.actor.destroy();
+        this.actor = null;
     }
 }
 
@@ -1511,7 +1512,10 @@ class AppItem {
         this._menu?.destroy();
         this._menu = null;
         this.actor._delegate = null;
+        // Piastrella, icona, anelli e badge sono figli: se ne vanno con l'icona.
         this.actor.destroy();
+        this._tile = this._highlight = this._icon = this._dashed = null;
+        this._pill = this._progress = this._badge = null;
     }
 }
 
@@ -2113,7 +2117,10 @@ class Bar {
         d.line?.destroy();
         d.item.setDragging(false);
         // Il rilascio non deve diventare anche un clic sull'icona.
-        GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+        if (this._unsuppressId)
+            GLib.source_remove(this._unsuppressId);
+        this._unsuppressId = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+            this._unsuppressId = 0;
             d.item.suppressClick = false;
             return GLib.SOURCE_REMOVE;
         });
@@ -2332,8 +2339,10 @@ class Bar {
                 this._stopFollow();
                 return;
             }
-            adj.value += diff * (1 - Math.exp(-timeline.get_delta() / FOLLOW_TAU));
-            if (adj.value === before) {
+            const delta = timeline.get_delta();
+            adj.value += diff * (1 - Math.exp(-delta / FOLLOW_TAU));
+            // Il primo fotogramma può arrivare con zero millisecondi trascorsi.
+            if (delta > 0 && adj.value === before) {
                 this._stopFollow();
                 return;
             }
@@ -2417,12 +2426,12 @@ class Bar {
             if (!button.pressed)
                 return;
             this.scrollBy(direction * SCROLL_STEP);
-            this._repeatId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ARROW_REPEAT_DELAY, () => {
-                this._repeatId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ARROW_REPEAT, () => {
+            // Un solo timer: scorre solo dopo l'attesa iniziale.
+            const start = GLib.get_monotonic_time();
+            this._repeatId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ARROW_REPEAT, () => {
+                if (GLib.get_monotonic_time() - start >= ARROW_REPEAT_DELAY * 1000)
                     this.scrollBy(direction * SCROLL_STEP / 2);
-                    return GLib.SOURCE_CONTINUE;
-                });
-                return GLib.SOURCE_REMOVE;
+                return GLib.SOURCE_CONTINUE;
             });
         });
         return button;
@@ -2557,9 +2566,14 @@ class Bar {
             this._dragEnd(false, true);
         if (this._hideCheckId)
             GLib.source_remove(this._hideCheckId);
+        this._hideCheckId = 0;
+        if (this._unsuppressId)
+            GLib.source_remove(this._unsuppressId);
+        this._unsuppressId = 0;
         if (this._edge) {
             Main.layoutManager.removeChrome(this._edge);
             this._edge.destroy();
+            this._edge = null;
         }
         this._stopRepeat();
         this._stopFollow();
@@ -2569,8 +2583,13 @@ class Bar {
             item.destroy();
         this._spare.clear();
         this.items.clear();
+        this.menuManager = null;
         Main.layoutManager.removeChrome(this.actor);
+        // I figli (lista, frecce, pulsanti) se ne vanno con la barra.
         this.actor.destroy();
+        this.actor = null;
+        this._list = this._scroll = this._top = this._trayBox = null;
+        this._workspaces = this._appsButton = null;
     }
 }
 
@@ -2898,7 +2917,9 @@ class AnchoredMenu {
         this._menu?.close({animate: false});
         this._menu?.destroy();
         this._menu = null;
+        this._manager = null;
         this._anchor.destroy();
+        this._anchor = null;
     }
 }
 
@@ -3105,7 +3126,9 @@ class InfoPopup {
         this._menu?.close({animate: false});
         this._menu?.destroy();
         this._menu = null;
+        this._manager = null;
         this._anchor.destroy();
+        this._anchor = null;
     }
 }
 
@@ -3238,6 +3261,7 @@ class Notifications {
             source.disconnectObject(this);
         this._entries.clear();
         this._trayCounts = null;
+        this._tracker = null;
     }
 }
 
@@ -3357,6 +3381,7 @@ export default class BarraExtension extends Extension {
         this.info.destroy();
         this.trayMenu.destroy();
         this.trayMenu = null;
+        this.tray?.disconnectObject(this);
         this.tray?.destroy();
         this.tray = null;
         this.info = null;
@@ -3441,11 +3466,12 @@ export default class BarraExtension extends Extension {
         const want = this._settings.get_string('tray') !== 'none';
         if (want && !this.tray) {
             this.tray = new Tray();
-            this.tray.connect('changed', () => {
+            this.tray.connectObject('changed', () => {
                 this._trayRevision++;
                 this._queueUpdate();
-            });
+            }, this);
         } else if (!want && this.tray) {
+            this.tray.disconnectObject(this);
             this.tray.destroy();
             this.tray = null;
             this._trayRevision++;
