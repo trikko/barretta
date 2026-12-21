@@ -108,6 +108,22 @@ function byMonitorThenSequence(a, b) {
 // Lo schermo di una barra. Quando uno schermo sparisce, GNOME fa ridisporre
 // il pannello prima di avvisare del cambio di schermi: per un momento la barra
 // punta a uno schermo che non c'è più, e viene ricostruita subito dopo.
+// "Esci": GNOME lo chiede a un solo processo dell'app. Le app che aprono un
+// processo per finestra (per esempio hackerscad) chiuderebbero solo quello:
+// in quel caso si chiede di chiudere ogni finestra, come con la ×.
+function quitApp(app) {
+    const windows = app.get_windows();
+    if (new Set(windows.map(w => w.get_pid())).size <= 1) {
+        app.request_quit();
+        return;
+    }
+    const time = global.get_current_time();
+    for (const window of windows) {
+        if (window.can_close())
+            window.delete(time);
+    }
+}
+
 function barMonitor(index) {
     return Main.layoutManager.monitors[index] ?? Main.layoutManager.primaryMonitor ??
         {x: 0, y: 0, width: 0, height: 0};
@@ -1496,7 +1512,7 @@ class AppItem {
             const ext = this.bar.ext;
             menu.addAction(ext.isKeptOnTop(id) ? _('Stop keeping first') : _('Keep first'),
                 () => ext.toggleKeepOnTop(id));
-            menu.addAction(_('Quit'), () => app.request_quit());
+            menu.addAction(_('Quit'), () => quitApp(app));
         }
     }
 
